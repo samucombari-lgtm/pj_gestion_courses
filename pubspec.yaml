@@ -1,0 +1,25 @@
+name: pj_gestion_de_liste_crouse
+description: "A new Flutter project."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.15.0-118.1.beta
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  path: ^1.9.1
+  sqflite: ^2.4.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  
+  assets:
+  - sql/init.sql
