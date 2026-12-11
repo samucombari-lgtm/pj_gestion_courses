@@ -1,13 +1,10 @@
-
 import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:flutter/services.dart';
 
 class DatabaseHelper {
-
   // Ouvrir ou créer la base de données SQLite
   Future<Database> ouvrirBase() async {
-
     // 1. Récupérer le dossier de stockage SQLite
     String dossier = await getDatabasesPath();
 
@@ -36,7 +33,6 @@ class DatabaseHelper {
 
   // Lire et exécuter le fichier SQL
   Future<void> executerScript(Database db) async {
-
     // Lire le fichier SQL intégré à l'application
     String scriptSQL = await rootBundle.loadString('sql/init.sql');
 
@@ -51,7 +47,6 @@ class DatabaseHelper {
 
     // Parcourir chaque ligne
     for (String ligne in lignes) {
-
       ligne = ligne.trim();
 
       // Ignorer les lignes vides et les commentaires
@@ -69,21 +64,16 @@ class DatabaseHelper {
 
       // Si nous sommes dans un trigger
       if (dansTrigger) {
-
         // Attendre la fin complète du trigger
         if (ligne.toUpperCase() == 'END;') {
-
           await db.execute(instruction.toString());
 
           instruction.clear();
           dansTrigger = false;
         }
-
       } else {
-
         // Pour les autres instructions, attendre le point-virgule final
         if (ligne.endsWith(';')) {
-
           await db.execute(instruction.toString());
 
           instruction.clear();
@@ -92,23 +82,27 @@ class DatabaseHelper {
     }
   }
 
-// Ajouter une nouvelle famille dans la base de données
-Future<int> ajouterFamille(String nomFamille) async {
+  // Ajouter une nouvelle famille dans la base de données
+  Future<int> ajouterFamille(String nomFamille) async {
+    // Ouvrir la connexion à la base de données
+    Database db = await ouvrirBase();
 
-  // Ouvrir la connexion à la base de données
-  Database db = await ouvrirBase();
+    // Insérer la famille dans la table FAMILLE
+    int id = await db.insert('FAMILLE', {'nom_famille': nomFamille});
+    // Fermer la connexion après l'insertion.
+    await db.close();
 
-  // Insérer la famille dans la table FAMILLE
-  int id = await db.insert(
-    'FAMILLE',
-    {
-      'nom_famille': nomFamille,
-    },
-  );
-  // Fermer la connexion après l'insertion.
-  await db.close();
+    // Retourner l'identifiant de la famille créée
+    return id;
+  }
 
-  // Retourner l'identifiant de la famille créée
-  return id;
-}
+  Future<List<Map<String, Object?>>> listerFamilles() async {
+    Database db = await ouvrirBase();
+
+    List<Map<String, Object?>> familles = await db.query('FAMILLE');
+
+    await db.close();
+
+    return familles;
+  }
 }
