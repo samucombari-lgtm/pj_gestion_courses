@@ -1,11 +1,16 @@
-import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart';
+
 import 'package:flutter/services.dart';
+import 'package:path/path.dart';
+import 'package:sqflite/sqflite.dart';
+
+import '../models/famille.dart';
+import '../models/liste_courses.dart';
+import '../models/produit.dart';
 
 class DatabaseHelper {
   // Ouvrir ou créer la base de données SQLite
   Future<Database> ouvrirBase() async {
-    // 1. Récupérer le dossier de stockage SQLite
+    // 1. Récupérer le dossier de stockage de SQLite
     String dossier = await getDatabasesPath();
 
     // 2. Construire le chemin de notre base de données
@@ -84,25 +89,177 @@ class DatabaseHelper {
 
   // Ajouter une nouvelle famille dans la base de données
   Future<int> ajouterFamille(String nomFamille) async {
-    // Ouvrir la connexion à la base de données
     Database db = await ouvrirBase();
 
-    // Insérer la famille dans la table FAMILLE
-    int id = await db.insert('FAMILLE', {'nom_famille': nomFamille});
-    // Fermer la connexion après l'insertion.
+    int id = await db.insert('FAMILLE', {
+      'nom_famille': nomFamille,
+    });
+
     await db.close();
 
-    // Retourner l'identifiant de la famille créée
     return id;
   }
 
-  Future<List<Map<String, Object?>>> listerFamilles() async {
+  // Récupérer toutes les familles depuis la base de données
+  Future<List<Famille>> listerFamilles() async {
     Database db = await ouvrirBase();
 
     List<Map<String, Object?>> familles = await db.query('FAMILLE');
 
+    List<Famille> resultat = [];
+
+    for (var ligne in familles) {
+      resultat.add(Famille.fromMap(ligne));
+    }
+
     await db.close();
 
-    return familles;
+    return resultat;
+  }
+
+  // Ajouter une liste de courses
+  Future<int> ajouterListe(String nomListe) async {
+    Database db = await ouvrirBase();
+
+    int id = await db.insert('LISTE_COURSES', {
+      'nom_liste': nomListe,
+    });
+
+    await db.close();
+
+    return id;
+  }
+
+  // Récupérer toutes les listes de courses
+  Future<List<ListeCourses>> listerListes() async {
+    Database db = await ouvrirBase();
+
+    List<Map<String, Object?>> lignes = await db.query('LISTE_COURSES');
+
+    List<ListeCourses> resultat = [];
+
+    for (var ligne in lignes) {
+      resultat.add(ListeCourses.fromMap(ligne));
+    }
+
+    await db.close();
+
+    return resultat;
+  }
+
+  // Ajouter un produit dans le catalogue
+  Future<int> ajouterProduit(Produit produit) async {
+    Database db = await ouvrirBase();
+
+    Map<String, Object?> donnees = produit.toMap();
+
+    // L'identifiant est généré automatiquement par SQLite
+    donnees.remove('id_produit');
+
+    int id = await db.insert('PRODUIT', donnees);
+
+    await db.close();
+
+    return id;
+  }
+
+  // Récupérer tous les produits du catalogue
+  Future<List<Produit>> listerProduits() async {
+    Database db = await ouvrirBase();
+
+    List<Map<String, Object?>> lignes = await db.query(
+      'PRODUIT',
+      orderBy: 'nom_produit ASC',
+    );
+
+    List<Produit> resultat = [];
+
+    for (var ligne in lignes) {
+      resultat.add(Produit.fromMap(ligne));
+    }
+
+    await db.close();
+
+    return resultat;
+  }
+
+  // Ajouter un produit dans une liste de courses
+  Future<int> ajouterProduitDansListe(
+    int idProduit,
+    int idListe, {
+    int quantite = 1,
+  }) async {
+    Database db = await ouvrirBase();
+
+    int id = await db.insert('CONTIENT', {
+      'id_produit': idProduit,
+      'id_liste': idListe,
+      'quantite_prevue': quantite,
+    });
+
+    await db.close();
+
+    return id;
+  }
+
+  // Modifier la quantité prévue d'un produit dans une liste
+  Future<int> modifierQuantiteProduitDansListe(
+    int idProduit,
+    int idListe,
+    int nouvelleQuantite,
+  ) async {
+    // Vérifier que la quantité est au minimum égale à 1
+    if (nouvelleQuantite < 1) {
+      throw ArgumentError(
+        'La quantité doit être supérieure à zéro.',
+      );
+    }
+
+    // Ouvrir la connexion à la base de données
+    Database db = await ouvrirBase();
+
+    // Modifier la quantité du produit concerné dans la liste
+    int nombreModifications = await db.update(
+      'CONTIENT',
+      {
+        'quantite_prevue': nouvelleQuantite,
+      },
+      where: 'id_produit = ? AND id_liste = ?',
+      whereArgs: [idProduit, idListe],
+    );
+
+    // Fermer la connexion
+    await db.close();
+
+    // Retourner le nombre de lignes modifiées
+    return nombreModifications;
+  }
+
+  // Récupérer les produits associés à une liste
+  Future<List<Map<String, Object?>>> listerProduitsDeListe(
+    int idListe,
+  ) async {
+    Database db = await ouvrirBase();
+
+    List<Map<String, Object?>> resultat = await db.rawQuery(
+      '''
+      SELECT
+        p.id_produit,
+        p.nom_produit,
+        p.unite_mesure,
+        c.quantite_prevue,
+        c.etat_produit
+      FROM CONTIENT c
+      INNER JOIN PRODUIT p
+        ON c.id_produit = p.id_produit
+      WHERE c.id_liste = ?
+      ORDER BY p.nom_produit ASC
+      ''',
+      [idListe],
+    );
+
+    await db.close();
+
+    return resultat;
   }
 }
