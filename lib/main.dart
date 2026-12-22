@@ -1,3 +1,4 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import 'models/famille.dart';
@@ -13,7 +14,8 @@ Future<void> main() async {
     DatabaseHelper gestionnaire = DatabaseHelper();
     familles = await gestionnaire.listerFamilles();
   } catch (erreur) {
-    print('Erreur lors de la lecture des familles : $erreur');
+    // Afficher l'erreur dans la console pendant le débogage.
+    debugPrint('Erreur lors de la lecture des familles : $erreur');
   }
 
   runApp(

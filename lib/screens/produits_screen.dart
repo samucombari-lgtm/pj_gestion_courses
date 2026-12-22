@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 
 import '../models/famille.dart';
@@ -126,7 +125,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
                   const SizedBox(height: 15),
 
                   DropdownButtonFormField<int>(
-                    value: familleSelectionnee,
+                    initialValue: familleSelectionnee,
                     decoration: const InputDecoration(
                       labelText: 'Famille',
                     ),
@@ -158,7 +157,8 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
                     String nom = controleurNom.text.trim();
                     String unite = controleurUnite.text.trim();
 
-                    if (nom.isEmpty || unite.isEmpty ||
+                    if (nom.isEmpty ||
+                        unite.isEmpty ||
                         familleSelectionnee == null) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
@@ -181,7 +181,10 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
 
                       if (!mounted) return;
 
-                      Navigator.pop(contexteDialogue);
+                      // Fermer le dialogue uniquement s'il est encore ouvert.
+                      if (contexteDialogue.mounted) {
+                        Navigator.pop(contexteDialogue);
+                      }
 
                       await actualiserDonnees();
 

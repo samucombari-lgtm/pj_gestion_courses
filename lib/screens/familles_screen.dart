@@ -76,7 +76,7 @@ class _FamillesScreenState extends State<FamillesScreen> {
         Navigator.pop(context);
       }
     } catch (erreur) {
-      print('Erreur lors de l\'ajout de la famille : $erreur');
+     debugPrint('Erreur lors de l\'ajout de la famille : $erreur');
     }
   }
 

@@ -235,6 +235,35 @@ class DatabaseHelper {
     return nombreModifications;
   }
 
+    // Modifier l'état d'un produit dans une liste
+  Future<int> modifierEtatProduitDansListe(
+    int idProduit,
+    int idListe,
+    bool estAchete,
+  ) async {
+    // Déterminer le nouvel état du produit
+    String nouvelEtat = estAchete ? 'achete' : 'a_acheter';
+
+    // Ouvrir la connexion à la base de données
+    Database db = await ouvrirBase();
+
+    // Modifier l'état du produit concerné dans la liste
+    int nombreModifications = await db.update(
+      'CONTIENT',
+      {
+        'etat_produit': nouvelEtat,
+      },
+      where: 'id_produit = ? AND id_liste = ?',
+      whereArgs: [idProduit, idListe],
+    );
+
+    // Fermer la connexion
+    await db.close();
+
+    // Retourner le nombre de lignes modifiées
+    return nombreModifications;
+  }
+
   // Récupérer les produits associés à une liste
   Future<List<Map<String, Object?>>> listerProduitsDeListe(
     int idListe,
