@@ -342,9 +342,6 @@ class _ListesScreenState extends State<ListesScreen> {
                     // Nom de la liste
                     title: Text(liste.nomListe),
 
-                    // Date de création
-                    subtitle: Text('Créée le ${liste.dateCreation}'),
-
                     // Afficher le statut et les actions disponibles
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,

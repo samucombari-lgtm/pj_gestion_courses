@@ -1,6 +1,8 @@
+
 import 'package:material_ui/material_ui.dart';
 
 import '../models/famille.dart';
+import '../models/magasin.dart';
 import '../models/produit.dart';
 import '../database/database_helper.dart';
 
@@ -17,6 +19,10 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
 
   List<Produit> produits = [];
   List<Famille> familles = [];
+  List<Magasin> magasins = [];
+
+  // Identifiants des magasins sélectionnés.
+  Set<int> magasinsSelectionnes = {};
 
   bool chargement = true;
 
@@ -33,7 +39,7 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     super.dispose();
   }
 
-  // Charger les produits et les familles depuis SQLite.
+  // Charger les produits, familles et magasins depuis SQLite.
   Future<void> actualiserDonnees() async {
     DatabaseHelper gestionnaire = DatabaseHelper();
 
@@ -44,11 +50,15 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
       List<Famille> resultatFamilles =
           await gestionnaire.listerFamilles();
 
+      List<Magasin> resultatMagasins =
+          await gestionnaire.listerMagasins();
+
       if (!mounted) return;
 
       setState(() {
         produits = resultatProduits;
         familles = resultatFamilles;
+        magasins = resultatMagasins;
         chargement = false;
       });
     } catch (erreur) {
@@ -77,8 +87,8 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
     return 'Famille inconnue';
   }
 
-  // Afficher le formulaire d'ajout.
-  void afficherFormulaire() {
+  // Afficher le formulaire d'ajout ou de modification.
+  Future<void> afficherFormulaire({Produit? produit}) async {
     if (familles.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -88,66 +98,158 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
       return;
     }
 
-    controleurNom.clear();
-    controleurUnite.text = 'unité';
+    DatabaseHelper gestionnaire = DatabaseHelper();
 
-    int? familleSelectionnee = familles.first.idFamille;
+    // Vérifier si nous sommes en mode modification.
+    bool modeModification = produit != null;
+
+    // Préremplir les champs si un produit est sélectionné.
+    controleurNom.text = produit?.nomProduit ?? '';
+    controleurUnite.text = produit?.uniteMesure ?? 'unité';
+
+    // Récupérer les magasins déjà associés au produit.
+    magasinsSelectionnes = {};
+
+    if (modeModification && produit.idProduit != null) {
+      try {
+        List<int> identifiants =
+            await gestionnaire.listerMagasinsProduit(
+          produit.idProduit!,
+        );
+
+        magasinsSelectionnes = identifiants.toSet();
+      } catch (erreur) {
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible de récupérer les magasins'),
+          ),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+
+    // Conserver la famille actuelle ou choisir la première.
+    int? familleSelectionnee = familles.any(
+      (famille) => famille.idFamille == produit?.idFamille,
+    )
+        ? produit!.idFamille
+        : familles.first.idFamille;
 
     showDialog(
       context: context,
       builder: (contexteDialogue) {
         return StatefulBuilder(
-          builder: (context, setStateDialogue) {
+          builder: (contextDialogue, setStateDialogue) {
             return AlertDialog(
-              title: const Text('Nouveau produit'),
+              title: Text(
+                modeModification
+                    ? 'Modifier le produit'
+                    : 'Nouveau produit',
+              ),
 
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: controleurNom,
-                    decoration: const InputDecoration(
-                      labelText: 'Nom du produit',
-                      hintText: 'Exemple : Jus d’orange',
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: controleurNom,
+                      decoration: const InputDecoration(
+                        labelText: 'Nom du produit',
+                        hintText: 'Exemple : Jus d’orange',
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 15),
+                    const SizedBox(height: 15),
 
-                  TextField(
-                    controller: controleurUnite,
-                    decoration: const InputDecoration(
-                      labelText: 'Unité de mesure',
-                      hintText: 'Exemple : bouteille',
+                    TextField(
+                      controller: controleurUnite,
+                      decoration: const InputDecoration(
+                        labelText: 'Unité de mesure',
+                        hintText: 'Exemple : bouteille',
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 15),
+                    const SizedBox(height: 15),
 
-                  DropdownButtonFormField<int>(
-                    initialValue: familleSelectionnee,
-                    decoration: const InputDecoration(
-                      labelText: 'Famille',
+                    DropdownButtonFormField<int>(
+                      initialValue: familleSelectionnee,
+                      decoration: const InputDecoration(
+                        labelText: 'Famille',
+                      ),
+                      items: familles.map((famille) {
+                        return DropdownMenuItem<int>(
+                          value: famille.idFamille!,
+                          child: Text(famille.nomFamille),
+                        );
+                      }).toList(),
+                      onChanged: (valeur) {
+                        setStateDialogue(() {
+                          familleSelectionnee = valeur;
+                        });
+                      },
                     ),
-                    items: familles.map((famille) {
-                      return DropdownMenuItem<int>(
-                        value: famille.idFamille!,
-                        child: Text(famille.nomFamille),
-                      );
-                    }).toList(),
-                    onChanged: (valeur) {
-                      setStateDialogue(() {
-                        familleSelectionnee = valeur;
-                      });
-                    },
-                  ),
-                ],
+
+                    const SizedBox(height: 20),
+
+                    const Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Magasins associés (facultatif)',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    // Afficher les magasins disponibles.
+                    if (magasins.isEmpty)
+                      const Text(
+                        'Aucun magasin enregistré',
+                      )
+                    else
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: magasins.map((magasin) {
+                          int? idMagasin = magasin.idMagasin;
+
+                          if (idMagasin == null) {
+                            return const SizedBox.shrink();
+                          }
+
+                          return CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(magasin.nomMagasin),
+                            subtitle: Text(magasin.ville),
+                            value: magasinsSelectionnes.contains(
+                              idMagasin,
+                            ),
+                            onChanged: (selection) {
+                              setStateDialogue(() {
+                                if (selection == true) {
+                                  magasinsSelectionnes.add(idMagasin);
+                                } else {
+                                  magasinsSelectionnes.remove(idMagasin);
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ),
+                  ],
+                ),
               ),
 
               actions: [
                 TextButton(
                   onPressed: () {
-                    Navigator.pop(contexteDialogue);
+                    Navigator.pop(contextDialogue);
                   },
                   child: const Text('Annuler'),
                 ),
@@ -160,47 +262,68 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
                     if (nom.isEmpty ||
                         unite.isEmpty ||
                         familleSelectionnee == null) {
-                      ScaffoldMessenger.of(context).showSnackBar(
+                      ScaffoldMessenger.of(contextDialogue).showSnackBar(
                         const SnackBar(
-                          content: Text('Remplis tous les champs'),
+                          content: Text(
+                            'Remplis tous les champs obligatoires',
+                          ),
                         ),
                       );
                       return;
                     }
 
                     try {
-                      DatabaseHelper gestionnaire = DatabaseHelper();
-
-                      Produit nouveauProduit = Produit(
+                      // Construire le produit avec les nouvelles valeurs.
+                      Produit produitModifie = Produit(
+                        idProduit: produit?.idProduit,
                         nomProduit: nom,
                         uniteMesure: unite,
                         idFamille: familleSelectionnee!,
+                        description: produit?.description,
+                        photoProduit: produit?.photoProduit,
+                        prixHabituel: produit?.prixHabituel,
                       );
 
-                      await gestionnaire.ajouterProduit(nouveauProduit);
-
-                      if (!mounted) return;
-
-                      // Fermer le dialogue uniquement s'il est encore ouvert.
-                      if (contexteDialogue.mounted) {
-                        Navigator.pop(contexteDialogue);
+                      if (modeModification) {
+                        // Modifier le produit et ses magasins.
+                        await gestionnaire.modifierProduitAvecMagasins(
+                          produitModifie,
+                          magasinsSelectionnes.toList(),
+                        );
+                      } else {
+                        // Ajouter le produit et ses magasins.
+                        await gestionnaire.ajouterProduitAvecMagasins(
+                          produitModifie,
+                          magasinsSelectionnes.toList(),
+                        );
                       }
 
+                      if (!contextDialogue.mounted) return;
+
+                      Navigator.pop(contextDialogue);
+
+                      // Actualiser le catalogue.
                       await actualiserDonnees();
 
                       if (!mounted) return;
 
-                      ScaffoldMessenger.of(this.context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Produit enregistré'),
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            modeModification
+                                ? 'Produit modifié'
+                                : 'Produit enregistré',
+                          ),
                         ),
                       );
                     } catch (erreur) {
-                      if (!mounted) return;
+                      if (!contextDialogue.mounted) return;
 
-                      ScaffoldMessenger.of(this.context).showSnackBar(
+                      ScaffoldMessenger.of(contextDialogue).showSnackBar(
                         const SnackBar(
-                          content: Text('Erreur lors de l’enregistrement'),
+                          content: Text(
+                            'Erreur lors de l’enregistrement',
+                          ),
                         ),
                       );
                     }
@@ -243,12 +366,21 @@ class _ProduitsScreenState extends State<ProduitsScreen> {
                         '${produit.uniteMesure} - '
                         '${nomFamilleProduit(produit.idFamille)}',
                       ),
+
+                      // Cliquer sur un produit pour le modifier.
+                      onTap: () {
+                        afficherFormulaire(produit: produit);
+                      },
+
+                      trailing: const Icon(Icons.edit),
                     );
                   },
                 ),
 
       floatingActionButton: FloatingActionButton(
-        onPressed: afficherFormulaire,
+        onPressed: () {
+          afficherFormulaire();
+        },
         backgroundColor: Colors.green,
         child: const Icon(Icons.add),
       ),

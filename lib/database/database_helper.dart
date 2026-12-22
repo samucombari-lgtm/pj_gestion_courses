@@ -255,6 +255,26 @@ class DatabaseHelper {
 
     return resultat;
   }
+    // Récupérer uniquement les listes terminées
+  Future<List<ListeCourses>> listerListesTerminees() async {
+    Database db = await ouvrirBase();
+
+    List<Map<String, Object?>> lignes = await db.query(
+      'LISTE_COURSES',
+      where: 'statut_liste = ?',
+      whereArgs: ['terminee'],
+    );
+
+    List<ListeCourses> resultat = [];
+
+    for (var ligne in lignes) {
+      resultat.add(ListeCourses.fromMap(ligne));
+    }
+
+    await db.close();
+
+    return resultat;
+  }
 
   // Modifier le nom d'une liste de courses
   Future<int> modifierListe(
@@ -357,6 +377,123 @@ class DatabaseHelper {
     return id;
   }
 
+  // Ajouter un produit avec ses magasins associés
+  Future<int> ajouterProduitAvecMagasins(
+    Produit produit,
+    List<int> identifiantsMagasins,
+  ) async {
+    Database db = await ouvrirBase();
+
+    try {
+      // Regrouper les opérations dans une transaction
+      int idProduit = await db.transaction((transaction) async {
+        // Préparer les informations du produit
+        Map<String, Object?> donnees = produit.toMap();
+
+        // L'identifiant sera généré par SQLite
+        donnees.remove('id_produit');
+
+        // Enregistrer le produit et récupérer son identifiant
+        int nouvelIdProduit = await transaction.insert(
+          'PRODUIT',
+          donnees,
+        );
+
+        // Enregistrer chaque association avec un magasin
+        for (int idMagasin in identifiantsMagasins) {
+          await transaction.insert('ETRE_DISPONIBLE', {
+            'id_produit': nouvelIdProduit,
+            'id_magasin': idMagasin,
+          });
+        }
+
+        return nouvelIdProduit;
+      });
+
+      return idProduit;
+    } finally {
+      // Fermer la connexion à la base de données
+      await db.close();
+    }
+  }
+
+  // Récupérer les identifiants des magasins associés à un produit
+  Future<List<int>> listerMagasinsProduit(int idProduit) async {
+    Database db = await ouvrirBase();
+
+    try {
+      List<Map<String, Object?>> lignes = await db.query(
+        'ETRE_DISPONIBLE',
+        columns: ['id_magasin'],
+        where: 'id_produit = ?',
+        whereArgs: [idProduit],
+      );
+
+      List<int> identifiants = [];
+
+      for (var ligne in lignes) {
+        identifiants.add(ligne['id_magasin'] as int);
+      }
+
+      return identifiants;
+    } finally {
+      await db.close();
+    }
+  }
+
+  // Modifier un produit et ses magasins associés
+  Future<int> modifierProduitAvecMagasins(
+    Produit produit,
+    List<int> identifiantsMagasins,
+  ) async {
+    if (produit.idProduit == null) {
+      throw ArgumentError('Identifiant du produit manquant.');
+    }
+
+    Database db = await ouvrirBase();
+
+    try {
+      int resultat = await db.transaction((transaction) async {
+        // Modifier les informations du produit
+        Map<String, Object?> donnees = produit.toMap();
+        donnees.remove('id_produit');
+
+        int nombreModifications = await transaction.update(
+          'PRODUIT',
+          donnees,
+          where: 'id_produit = ?',
+          whereArgs: [produit.idProduit],
+        );
+
+        // Si le produit n'existe pas, arrêter la transaction
+        if (nombreModifications == 0) {
+          return 0;
+        }
+
+        // Supprimer les anciennes associations
+        await transaction.delete(
+          'ETRE_DISPONIBLE',
+          where: 'id_produit = ?',
+          whereArgs: [produit.idProduit],
+        );
+
+        // Enregistrer les nouvelles associations
+        for (int idMagasin in identifiantsMagasins) {
+          await transaction.insert('ETRE_DISPONIBLE', {
+            'id_produit': produit.idProduit,
+            'id_magasin': idMagasin,
+          });
+        }
+
+        return nombreModifications;
+      });
+
+      return resultat;
+    } finally {
+      await db.close();
+    }
+  }
+
   // Récupérer tous les produits du catalogue
   Future<List<Produit>> listerProduits() async {
     Database db = await ouvrirBase();
@@ -376,6 +513,10 @@ class DatabaseHelper {
 
     return resultat;
   }
+
+  // ============================================================
+  // GESTION DU CONTENU DES LISTES
+  // ============================================================
 
   // Vérifier si une liste existe et si elle est encore en cours
   Future<bool> verifierListeEnCours(Database db, int idListe) async {

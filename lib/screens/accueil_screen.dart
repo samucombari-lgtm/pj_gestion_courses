@@ -6,6 +6,7 @@ import 'familles_screen.dart';
 import 'listes_screen.dart';
 import 'magasins_screen.dart';
 import 'produits_screen.dart';
+import 'historique_screen.dart';
 
 // Écran d'accueil de l'application
 class AccueilScreen extends StatelessWidget {
@@ -62,6 +63,15 @@ class AccueilScreen extends StatelessWidget {
       ),
     );
   }
+  // Ouvrir l'écran de l'historique
+void ouvrirHistorique(BuildContext context) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => const HistoriqueScreen(),
+    ),
+  );
+}
 
   @override
   Widget build(BuildContext context) {
@@ -281,14 +291,11 @@ class AccueilScreen extends StatelessWidget {
             ouvrirListes(context);
           } else if (index == 2) {
             ouvrirMagasins(context);
-          } else if (index != 0) {
-            afficherMessage(
-              context,
-              'Cet écran sera bientôt disponible.',
-            );
-          }
-        },
-        items: const [
+          } else if (index == 3) {
+            ouvrirHistorique(context);
+              }
+            },
+         items: const [
           BottomNavigationBarItem(
             icon: Icon(Icons.home),
             label: 'Accueil',
