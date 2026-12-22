@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../models/famille.dart';
 import '../models/liste_courses.dart';
+import '../models/magasin.dart';
 import '../models/produit.dart';
 
 class DatabaseHelper {
@@ -30,9 +31,9 @@ class DatabaseHelper {
       onCreate: (db, version) async {
         await executerScript(db);
       },
-            // Mettre à jour la base lorsqu'une nouvelle version est installée
+
+      // Mettre à jour la base lorsqu'une nouvelle version est installée
       onUpgrade: (db, ancienneVersion, nouvelleVersion) async {
-        // Passer de la version 1 à la version 2
         if (ancienneVersion < 2) {
           await executerScript(db);
         }
@@ -94,6 +95,10 @@ class DatabaseHelper {
     }
   }
 
+  // ============================================================
+  // GESTION DES FAMILLES
+  // ============================================================
+
   // Ajouter une nouvelle famille dans la base de données
   Future<int> ajouterFamille(String nomFamille) async {
     Database db = await ouvrirBase();
@@ -124,6 +129,103 @@ class DatabaseHelper {
     return resultat;
   }
 
+  // ============================================================
+  // GESTION DES MAGASINS
+  // ============================================================
+
+  // Ajouter un nouveau magasin
+  Future<int> ajouterMagasin(Magasin magasin) async {
+    Database db = await ouvrirBase();
+
+    try {
+      // Enregistrer les informations du magasin
+      int id = await db.insert('MAGASIN', {
+        'nom_magasin': magasin.nomMagasin,
+        'adresse': magasin.adresse,
+        'ville': magasin.ville,
+      });
+
+      return id;
+    } finally {
+      // Fermer la connexion même en cas d'erreur
+      await db.close();
+    }
+  }
+
+  // Récupérer tous les magasins
+  Future<List<Magasin>> listerMagasins() async {
+    Database db = await ouvrirBase();
+
+    try {
+      // Récupérer les magasins classés par nom
+      List<Map<String, Object?>> lignes = await db.query(
+        'MAGASIN',
+        orderBy: 'nom_magasin ASC',
+      );
+
+      List<Magasin> resultat = [];
+
+      // Transformer les lignes SQL en objets Magasin
+      for (var ligne in lignes) {
+        resultat.add(
+          Magasin(
+            idMagasin: ligne['id_magasin'] as int,
+            nomMagasin: ligne['nom_magasin'] as String,
+            adresse: ligne['adresse'] as String,
+            ville: ligne['ville'] as String,
+          ),
+        );
+      }
+
+      return resultat;
+    } finally {
+      await db.close();
+    }
+  }
+
+  // Modifier les informations d'un magasin
+  Future<int> modifierMagasin(Magasin magasin) async {
+    Database db = await ouvrirBase();
+
+    try {
+      int nombreModifications = await db.update(
+        'MAGASIN',
+        {
+          'nom_magasin': magasin.nomMagasin,
+          'adresse': magasin.adresse,
+          'ville': magasin.ville,
+        },
+        where: 'id_magasin = ?',
+        whereArgs: [magasin.idMagasin],
+      );
+
+      return nombreModifications;
+    } finally {
+      await db.close();
+    }
+  }
+
+  // Supprimer un magasin
+  Future<int> supprimerMagasin(int idMagasin) async {
+    Database db = await ouvrirBase();
+
+    try {
+      int nombreSuppressions = await db.delete(
+        'MAGASIN',
+        where: 'id_magasin = ?',
+        whereArgs: [idMagasin],
+      );
+
+      return nombreSuppressions;
+    } finally {
+      await db.close();
+    }
+  }
+
+  // ============================================================
+  // GESTION DES LISTES DE COURSES
+  // ============================================================
+
   // Ajouter une liste de courses
   Future<int> ajouterListe(String nomListe) async {
     Database db = await ouvrirBase();
@@ -153,6 +255,91 @@ class DatabaseHelper {
 
     return resultat;
   }
+
+  // Modifier le nom d'une liste de courses
+  Future<int> modifierListe(
+    int idListe,
+    String nouveauNom,
+  ) async {
+    Database db = await ouvrirBase();
+
+    int nombreModifications = await db.update(
+      'LISTE_COURSES',
+      {
+        'nom_liste': nouveauNom,
+      },
+      where: "id_liste = ? AND statut_liste = 'en_cours'",
+      whereArgs: [idListe],
+    );
+
+    await db.close();
+
+    return nombreModifications;
+  }
+
+  // Terminer une liste de courses
+  Future<int> terminerListe(int idListe) async {
+    Database db = await ouvrirBase();
+
+    int nombreModifications = await db.update(
+      'LISTE_COURSES',
+      {
+        'statut_liste': 'terminee',
+      },
+      where: "id_liste = ? AND statut_liste = 'en_cours'",
+      whereArgs: [idListe],
+    );
+
+    await db.close();
+
+    return nombreModifications;
+  }
+
+  // Supprimer une liste de courses
+  Future<int> supprimerListe(int idListe) async {
+    Database db = await ouvrirBase();
+
+    try {
+      // Regrouper les suppressions dans une transaction
+      int nombreSuppressions = await db.transaction((txn) async {
+        // Vérifier que la liste existe et qu'elle est encore en cours
+        List<Map<String, Object?>> listes = await txn.query(
+          'LISTE_COURSES',
+          columns: ['id_liste'],
+          where: "id_liste = ? AND statut_liste = 'en_cours'",
+          whereArgs: [idListe],
+        );
+
+        if (listes.isEmpty) {
+          return 0;
+        }
+
+        // Supprimer les associations entre les produits et la liste
+        await txn.delete(
+          'CONTIENT',
+          where: 'id_liste = ?',
+          whereArgs: [idListe],
+        );
+
+        // Supprimer la liste elle-même
+        int resultat = await txn.delete(
+          'LISTE_COURSES',
+          where: "id_liste = ? AND statut_liste = 'en_cours'",
+          whereArgs: [idListe],
+        );
+
+        return resultat;
+      });
+
+      return nombreSuppressions;
+    } finally {
+      await db.close();
+    }
+  }
+
+  // ============================================================
+  // GESTION DES PRODUITS
+  // ============================================================
 
   // Ajouter un produit dans le catalogue
   Future<int> ajouterProduit(Produit produit) async {
@@ -192,7 +379,6 @@ class DatabaseHelper {
 
   // Vérifier si une liste existe et si elle est encore en cours
   Future<bool> verifierListeEnCours(Database db, int idListe) async {
-    // Rechercher la liste concernée
     List<Map<String, Object?>> resultat = await db.query(
       'LISTE_COURSES',
       columns: ['id_liste'],
@@ -200,7 +386,6 @@ class DatabaseHelper {
       whereArgs: [idListe],
     );
 
-    // Retourner true si la liste est en cours, sinon false
     return resultat.isNotEmpty;
   }
 
@@ -213,15 +398,12 @@ class DatabaseHelper {
     Database db = await ouvrirBase();
 
     try {
-      // Vérifier que la liste est encore en cours
       bool autorisation = await verifierListeEnCours(db, idListe);
 
-      // Ne rien ajouter si la liste n'est pas modifiable
       if (!autorisation) {
         return 0;
       }
 
-      // Ajouter le produit dans la liste
       int id = await db.insert('CONTIENT', {
         'id_produit': idProduit,
         'id_liste': idListe,
@@ -230,7 +412,6 @@ class DatabaseHelper {
 
       return id;
     } finally {
-      // Fermer la connexion
       await db.close();
     }
   }
@@ -241,7 +422,6 @@ class DatabaseHelper {
     int idListe,
     int nouvelleQuantite,
   ) async {
-    // Vérifier que la quantité est au minimum égale à 1
     if (nouvelleQuantite < 1) {
       throw ArgumentError(
         'La quantité doit être supérieure à zéro.',
@@ -251,14 +431,12 @@ class DatabaseHelper {
     Database db = await ouvrirBase();
 
     try {
-      // Vérifier que la liste est encore en cours
       bool autorisation = await verifierListeEnCours(db, idListe);
 
       if (!autorisation) {
         return 0;
       }
 
-      // Modifier la quantité du produit concerné
       int nombreModifications = await db.update(
         'CONTIENT',
         {
@@ -270,7 +448,6 @@ class DatabaseHelper {
 
       return nombreModifications;
     } finally {
-      // Fermer la connexion
       await db.close();
     }
   }
@@ -281,20 +458,17 @@ class DatabaseHelper {
     int idListe,
     bool estAchete,
   ) async {
-    // Déterminer le nouvel état du produit
     String nouvelEtat = estAchete ? 'achete' : 'a_acheter';
 
     Database db = await ouvrirBase();
 
     try {
-      // Vérifier que la liste est encore en cours
       bool autorisation = await verifierListeEnCours(db, idListe);
 
       if (!autorisation) {
         return 0;
       }
 
-      // Modifier l'état du produit concerné
       int nombreModifications = await db.update(
         'CONTIENT',
         {
@@ -306,7 +480,6 @@ class DatabaseHelper {
 
       return nombreModifications;
     } finally {
-      // Fermer la connexion
       await db.close();
     }
   }
@@ -337,90 +510,5 @@ class DatabaseHelper {
     await db.close();
 
     return resultat;
-  }
-
-  // Modifier le nom d'une liste de courses
-  Future<int> modifierListe(
-    int idListe,
-    String nouveauNom,
-  ) async {
-    Database db = await ouvrirBase();
-
-    // Modifier uniquement une liste encore en cours
-    int nombreModifications = await db.update(
-      'LISTE_COURSES',
-      {
-        'nom_liste': nouveauNom,
-      },
-      where: "id_liste = ? AND statut_liste = 'en_cours'",
-      whereArgs: [idListe],
-    );
-
-    await db.close();
-
-    return nombreModifications;
-  }
-
-  // Terminer une liste de courses
-  Future<int> terminerListe(int idListe) async {
-    Database db = await ouvrirBase();
-
-    // Modifier le statut uniquement si la liste est en cours
-    int nombreModifications = await db.update(
-      'LISTE_COURSES',
-      {
-        'statut_liste': 'terminee',
-      },
-      where: "id_liste = ? AND statut_liste = 'en_cours'",
-      whereArgs: [idListe],
-    );
-
-    await db.close();
-
-    return nombreModifications;
-  }
-
-  // Supprimer une liste de courses
-  Future<int> supprimerListe(int idListe) async {
-    Database db = await ouvrirBase();
-
-    try {
-      // Regrouper les suppressions dans une transaction
-      int nombreSuppressions = await db.transaction((txn) async {
-        // Vérifier que la liste existe et qu'elle est encore en cours
-        List<Map<String, Object?>> listes = await txn.query(
-          'LISTE_COURSES',
-          columns: ['id_liste'],
-          where: "id_liste = ? AND statut_liste = 'en_cours'",
-          whereArgs: [idListe],
-        );
-
-        // Si la liste n'existe pas ou n'est pas en cours, arrêter
-        if (listes.isEmpty) {
-          return 0;
-        }
-
-        // Supprimer les associations entre les produits et la liste
-        await txn.delete(
-          'CONTIENT',
-          where: 'id_liste = ?',
-          whereArgs: [idListe],
-        );
-
-        // Supprimer la liste elle-même
-        int resultat = await txn.delete(
-          'LISTE_COURSES',
-          where: "id_liste = ? AND statut_liste = 'en_cours'",
-          whereArgs: [idListe],
-        );
-
-        return resultat;
-      });
-
-      return nombreSuppressions;
-    } finally {
-      // Fermer la connexion même si une erreur survient
-      await db.close();
-    }
   }
 }

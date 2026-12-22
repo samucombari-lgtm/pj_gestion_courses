@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/famille.dart';
 import 'familles_screen.dart';
 import 'listes_screen.dart';
+import 'magasins_screen.dart';
 import 'produits_screen.dart';
 
 // Écran d'accueil de l'application
@@ -48,6 +49,16 @@ class AccueilScreen extends StatelessWidget {
       context,
       MaterialPageRoute(
         builder: (context) => const ListesScreen(),
+      ),
+    );
+  }
+
+  // Ouvrir l'écran des magasins
+  void ouvrirMagasins(BuildContext context) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const MagasinsScreen(),
       ),
     );
   }
@@ -232,6 +243,29 @@ class AccueilScreen extends StatelessWidget {
                 ),
               ),
             ),
+
+            const SizedBox(height: 10),
+
+            // Troisième ligne : magasins
+            Card(
+              child: InkWell(
+                onTap: () => ouvrirMagasins(context),
+                child: const Padding(
+                  padding: EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.store,
+                        color: Colors.green,
+                        size: 35,
+                      ),
+                      SizedBox(width: 12),
+                      Text('Mes magasins'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),
@@ -245,6 +279,8 @@ class AccueilScreen extends StatelessWidget {
         onTap: (index) {
           if (index == 1) {
             ouvrirListes(context);
+          } else if (index == 2) {
+            ouvrirMagasins(context);
           } else if (index != 0) {
             afficherMessage(
               context,
