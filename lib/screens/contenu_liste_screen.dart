@@ -13,10 +13,14 @@ class ContenuListeScreen extends StatefulWidget {
   // Nom de la liste sélectionnée
   final String nomListe;
 
+  // Statut de la liste : en_cours, terminee ou archivee
+  final String statutListe;
+
   const ContenuListeScreen({
     super.key,
     required this.idListe,
     required this.nomListe,
+    required this.statutListe,
   });
 
   @override
@@ -41,6 +45,10 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
   // Indique si les données sont en cours de chargement
   bool chargement = true;
+
+  // Vérifier si la liste est terminée ou archivée
+  bool get listeNonModifiable =>
+      widget.statutListe != 'en_cours';
 
   // Chargement des données à l'ouverture de l'écran
   @override
@@ -87,7 +95,9 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
   // Ouvrir la fenêtre proposant les deux possibilités d'ajout
   Future<void> ouvrirFenetreAjout() async {
-    // Demander à l'utilisateur quelle opération il souhaite effectuer
+    // Interdire l'ajout si la liste n'est plus modifiable
+    if (listeNonModifiable) return;
+
     String? choix = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
@@ -114,8 +124,7 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
       },
     );
 
-    // Arrêter si l'utilisateur a fermé la fenêtre
-    if (choix == null) return;
+    if (!mounted || choix == null) return;
 
     // Lancer la création d'un nouveau produit
     if (choix == 'nouveau') {
@@ -129,6 +138,9 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
   // Ouvrir la fenêtre de sélection d'un produit existant
   Future<void> ouvrirFenetreSelection() async {
+    // Vérifier que la liste est encore modifiable
+    if (listeNonModifiable) return;
+
     // Récupérer les identifiants des produits déjà présents
     Set<int> identifiantsDejaPresents = produitsDeListe
         .map((ligne) => ligne['id_produit'] as int)
@@ -141,7 +153,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
         )
         .toList();
 
-    // Vérifier qu'il reste des produits disponibles
     if (produitsAChoisir.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -157,7 +168,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
     // Quantité initiale
     int quantite = 1;
 
-    // Afficher la fenêtre de sélection
     List<int>? resultat = await showDialog<List<int>>(
       context: context,
       builder: (dialogContext) {
@@ -169,7 +179,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Liste déroulante des produits disponibles
                   DropdownButtonFormField<Produit>(
                     initialValue: produitSelectionne,
                     decoration: const InputDecoration(
@@ -188,10 +197,7 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                       });
                     },
                   ),
-
                   const SizedBox(height: 15),
-
-                  // Champ de saisie de la quantité
                   TextFormField(
                     initialValue: '1',
                     keyboardType: TextInputType.number,
@@ -208,15 +214,12 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                 ],
               ),
               actions: [
-                // Bouton pour annuler
                 TextButton(
                   onPressed: () {
                     Navigator.of(dialogContext).pop();
                   },
                   child: const Text('Annuler'),
                 ),
-
-                // Bouton pour confirmer l'ajout
                 ElevatedButton(
                   onPressed: () {
                     if (produitSelectionne == null ||
@@ -225,7 +228,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                       return;
                     }
 
-                    // Retourner l'identifiant et la quantité
                     Navigator.of(dialogContext).pop([
                       produitSelectionne!.idProduit!,
                       quantite,
@@ -240,17 +242,16 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
       },
     );
 
-    // Si l'utilisateur a annulé, arrêter la méthode
-    if (resultat == null) return;
+    if (!mounted || resultat == null) return;
 
-    // Enregistrer le produit dans la liste
     await enregistrerProduit(resultat[0], resultat[1]);
   }
 
-
   // Ouvrir le formulaire de création rapide d'un produit
   Future<void> ouvrirFenetreCreation() async {
-    // Vérifier qu'au moins une famille existe
+    // Interdire la création si la liste est terminée
+    if (listeNonModifiable) return;
+
     if (famillesDisponibles.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -262,13 +263,9 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
       return;
     }
 
-    // Variable qui conservera le nom saisi par l'utilisateur
     String nomSaisi = '';
-
-    // Première famille sélectionnée par défaut
     Famille? familleSelectionnee = famillesDisponibles.first;
 
-    // Afficher le formulaire
     Produit? nouveauProduit = await showDialog<Produit>(
       context: context,
       builder: (dialogContext) {
@@ -277,11 +274,9 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
             return AlertDialog(
               title: const Text('Créer un produit'),
               scrollable: true,
-
               content: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // Saisie du nom du produit
                   TextField(
                     autofocus: true,
                     decoration: const InputDecoration(
@@ -289,16 +284,11 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                       hintText: 'Exemple : Riz',
                       border: OutlineInputBorder(),
                     ),
-
-                    // Récupérer le texte à chaque modification
                     onChanged: (valeur) {
                       nomSaisi = valeur;
                     },
                   ),
-
                   const SizedBox(height: 15),
-
-                  // Sélection de la famille du produit
                   DropdownButtonFormField<Famille>(
                     initialValue: familleSelectionnee,
                     decoration: const InputDecoration(
@@ -311,17 +301,13 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                         child: Text(famille.nomFamille),
                       );
                     }).toList(),
-
                     onChanged: (nouvelleFamille) {
                       actualiserDialogue(() {
                         familleSelectionnee = nouvelleFamille;
                       });
                     },
                   ),
-
                   const SizedBox(height: 10),
-
-                  // L'unité est fixée par défaut pour simplifier la saisie
                   const Align(
                     alignment: Alignment.centerLeft,
                     child: Text(
@@ -331,23 +317,17 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                   ),
                 ],
               ),
-
               actions: [
-                // Fermer le formulaire sans créer de produit
                 TextButton(
                   onPressed: () {
                     Navigator.of(dialogContext).pop();
                   },
                   child: const Text('Annuler'),
                 ),
-
-                // Valider la création du produit
                 ElevatedButton(
                   onPressed: () {
-                    // Récupérer le nom sans les espaces inutiles
                     String nom = nomSaisi.trim();
 
-                    // Vérifier les informations obligatoires
                     if (nom.isEmpty || familleSelectionnee == null) {
                       ScaffoldMessenger.of(contextDialogue).showSnackBar(
                         const SnackBar(
@@ -359,14 +339,12 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                       return;
                     }
 
-                    // Construire l'objet Produit
                     Produit produit = Produit(
                       nomProduit: nom,
                       uniteMesure: 'unité',
                       idFamille: familleSelectionnee!.idFamille!,
                     );
 
-                    // Retourner le produit à la méthode appelante
                     Navigator.of(dialogContext).pop(produit);
                   },
                   child: const Text('Créer et ajouter'),
@@ -378,21 +356,19 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
       },
     );
 
-    // Arrêter si l'utilisateur a annulé
-    if (nouveauProduit == null) return;
+    if (!mounted || nouveauProduit == null) return;
 
-    // Enregistrer le produit dans le catalogue puis dans la liste
     await enregistrerNouveauProduit(nouveauProduit);
   }
 
   // Enregistrer un nouveau produit puis l'associer à la liste actuelle
   Future<void> enregistrerNouveauProduit(Produit produit) async {
+    // Vérifier que la liste est encore modifiable
+    if (listeNonModifiable) return;
+
     try {
-      // Ajouter le produit dans la table PRODUIT
-      // La méthode retourne l'identifiant généré par SQLite
       int idProduit = await gestionnaire.ajouterProduit(produit);
 
-      // Ajouter ensuite le produit dans la table CONTIENT
       await gestionnaire.ajouterProduitDansListe(
         idProduit,
         widget.idListe,
@@ -401,12 +377,10 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
       if (!mounted) return;
 
-      // Actualiser le catalogue et le contenu de la liste
       await actualiserDonnees();
 
       if (!mounted) return;
 
-      // Informer l'utilisateur du résultat
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Produit créé et ajouté à la liste.'),
@@ -427,8 +401,10 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
   // Enregistrer un produit existant dans la liste sélectionnée
   Future<void> enregistrerProduit(int idProduit, int quantite) async {
+    // Vérifier que la liste est encore modifiable
+    if (listeNonModifiable) return;
+
     try {
-      // Insérer l'association dans la table CONTIENT
       await gestionnaire.ajouterProduitDansListe(
         idProduit,
         widget.idListe,
@@ -437,12 +413,10 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
       if (!mounted) return;
 
-      // Actualiser l'écran après l'insertion
       await actualiserDonnees();
 
       if (!mounted) return;
 
-      // Informer l'utilisateur du résultat
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Produit ajouté à la liste.')),
       );
@@ -463,25 +437,20 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
     int quantiteActuelle,
     int variation,
   ) async {
-    // Calculer la nouvelle quantité
+    // Interdire la modification si la liste est terminée
+    if (listeNonModifiable) return;
+
     int nouvelleQuantite = quantiteActuelle + variation;
 
-    // Empêcher une quantité inférieure à 1
-    if (nouvelleQuantite < 1) {
-      return;
-    }
+    if (nouvelleQuantite < 1) return;
 
-    // Empêcher plusieurs modifications simultanées du même produit
-    if (produitsEnModification.contains(idProduit)) {
-      return;
-    }
+    if (produitsEnModification.contains(idProduit)) return;
 
     setState(() {
       produitsEnModification.add(idProduit);
     });
 
     try {
-      // Enregistrer la nouvelle quantité dans SQLite
       int nombreModifications = await gestionnaire
           .modifierQuantiteProduitDansListe(
             idProduit,
@@ -491,7 +460,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
       if (!mounted) return;
 
-      // Vérifier que la ligne a bien été modifiée
       if (nombreModifications == 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Impossible de modifier la quantité.')),
@@ -499,7 +467,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
         return;
       }
 
-      // Actualiser l'affichage
       await actualiserDonnees();
     } catch (erreur) {
       if (!mounted) return;
@@ -510,7 +477,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
         ),
       );
     } finally {
-      // Autoriser une nouvelle modification
       if (mounted) {
         setState(() {
           produitsEnModification.remove(idProduit);
@@ -521,17 +487,16 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
   // Modifier l'état d'un produit dans la liste
   Future<void> modifierEtatProduit(int idProduit, bool estAchete) async {
-    // Empêcher plusieurs modifications simultanées
-    if (produitsEnModification.contains(idProduit)) {
-      return;
-    }
+    // Interdire le cochage ou le décochage si la liste est terminée
+    if (listeNonModifiable) return;
+
+    if (produitsEnModification.contains(idProduit)) return;
 
     setState(() {
       produitsEnModification.add(idProduit);
     });
 
     try {
-      // Enregistrer le nouvel état dans SQLite
       int nombreModifications = await gestionnaire.modifierEtatProduitDansListe(
         idProduit,
         widget.idListe,
@@ -540,7 +505,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
       if (!mounted) return;
 
-      // Vérifier que la ligne a bien été modifiée
       if (nombreModifications == 0) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -550,7 +514,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
         return;
       }
 
-      // Actualiser les données affichées
       await actualiserDonnees();
     } catch (erreur) {
       if (!mounted) return;
@@ -573,14 +536,12 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // Barre supérieure
       appBar: AppBar(
         title: Text(widget.nomListe),
         backgroundColor: Colors.green,
         foregroundColor: Colors.white,
       ),
 
-      // Corps de l'écran
       body: chargement
           ? const Center(child: CircularProgressIndicator())
           : produitsDeListe.isEmpty
@@ -609,7 +570,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
               : ListView.builder(
                   itemCount: produitsDeListe.length,
                   itemBuilder: (context, index) {
-                    // Récupérer les informations du produit
                     Map<String, Object?> ligne = produitsDeListe[index];
 
                     int idProduit = ligne['id_produit'] as int;
@@ -620,21 +580,19 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
 
                     bool estAchete = etat == 'achete';
 
-                    // Vérifier si une modification est en cours
-                    bool modificationEnCours = produitsEnModification
-                        .contains(idProduit);
+                    bool modificationEnCours =
+                        produitsEnModification.contains(idProduit);
 
-                    // Construire une ligne d'affichage
                     return Card(
                       margin: const EdgeInsets.symmetric(
                         horizontal: 12,
                         vertical: 6,
                       ),
                       child: ListTile(
-                        // Case à cocher pour indiquer l'achat
                         leading: Checkbox(
                           value: estAchete,
-                          onChanged: modificationEnCours
+                          onChanged: listeNonModifiable ||
+                                  modificationEnCours
                               ? null
                               : (nouvelleValeur) {
                                   if (nouvelleValeur != null) {
@@ -645,7 +603,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                                   }
                                 },
                         ),
-
                         title: Text(
                           nom,
                           style: TextStyle(
@@ -655,16 +612,15 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                             color: estAchete ? Colors.grey : null,
                           ),
                         ),
-
                         subtitle: Text('Unité : $unite'),
 
-                        // Boutons de modification de la quantité
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            // Bouton pour diminuer la quantité
                             IconButton(
-                              onPressed: modificationEnCours || quantite <= 1
+                              onPressed: listeNonModifiable ||
+                                      modificationEnCours ||
+                                      quantite <= 1
                                   ? null
                                   : () {
                                       modifierQuantite(
@@ -675,8 +631,6 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                                     },
                               icon: const Icon(Icons.remove),
                             ),
-
-                            // Afficher la quantité actuelle
                             Text(
                               '$quantite',
                               style: const TextStyle(
@@ -684,10 +638,9 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
-
-                            // Bouton pour augmenter la quantité
                             IconButton(
-                              onPressed: modificationEnCours
+                              onPressed: listeNonModifiable ||
+                                      modificationEnCours
                                   ? null
                                   : () {
                                       modifierQuantite(
@@ -705,16 +658,15 @@ class _ContenuListeScreenState extends State<ContenuListeScreen> {
                   },
                 ),
 
-      // Bouton d'ajout d'un produit
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: Colors.green,
-        foregroundColor: Colors.white,
-
-        // Désactiver le bouton pendant le chargement
-        onPressed: chargement ? null : ouvrirFenetreAjout,
-
-        child: const Icon(Icons.add),
-      ),
+      // Bouton d'ajout visible uniquement pour les listes en cours
+      floatingActionButton: listeNonModifiable
+          ? null
+          : FloatingActionButton(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+              onPressed: chargement ? null : ouvrirFenetreAjout,
+              child: const Icon(Icons.add),
+            ),
     );
   }
 }
