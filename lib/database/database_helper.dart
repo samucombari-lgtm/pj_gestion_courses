@@ -19,7 +19,7 @@ class DatabaseHelper {
     // 3. Ouvrir ou créer la base de données
     Database database = await openDatabase(
       chemin,
-      version: 1,
+      version: 2,
 
       // Activer les clés étrangères
       onConfigure: (db) async {
@@ -29,6 +29,13 @@ class DatabaseHelper {
       // Exécuter le script SQL lors de la première création
       onCreate: (db, version) async {
         await executerScript(db);
+      },
+            // Mettre à jour la base lorsqu'une nouvelle version est installée
+      onUpgrade: (db, ancienneVersion, nouvelleVersion) async {
+        // Passer de la version 1 à la version 2
+        if (ancienneVersion < 2) {
+          await executerScript(db);
+        }
       },
     );
 

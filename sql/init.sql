@@ -225,3 +225,61 @@ END;
 -- IMPORTANT : SQLite ne permet pas de verifier simplement, a la fin
 -- d'une transaction, qu'un ACHAT contient au moins une ligne ACHETER.
 -- L'application devra verifier ce point avant de valider la transaction.
+
+-- ============================================================
+-- PROTECTION DES LISTES TERMINEES ET ARCHIVEES
+-- Seules les listes en cours peuvent etre modifiees.
+-- ============================================================
+
+-- Interdire l'ajout d'un produit dans une liste non modifiable.
+CREATE TRIGGER IF NOT EXISTS proteger_ajout_produit_liste
+BEFORE INSERT ON CONTIENT
+FOR EACH ROW
+WHEN NOT EXISTS (
+    SELECT 1
+    FROM LISTE_COURSES
+    WHERE id_liste = NEW.id_liste
+      AND statut_liste = 'en_cours'
+)
+BEGIN
+    SELECT RAISE(ABORT,
+        'Impossible de modifier une liste terminee ou archivee');
+END;
+
+-- Interdire la modification d'un produit dans une liste non modifiable.
+CREATE TRIGGER IF NOT EXISTS proteger_modification_produit_liste
+BEFORE UPDATE ON CONTIENT
+FOR EACH ROW
+WHEN
+    NOT EXISTS (
+        SELECT 1
+        FROM LISTE_COURSES
+        WHERE id_liste = OLD.id_liste
+          AND statut_liste = 'en_cours'
+    )
+    OR
+    NOT EXISTS (
+        SELECT 1
+        FROM LISTE_COURSES
+        WHERE id_liste = NEW.id_liste
+          AND statut_liste = 'en_cours'
+    )
+BEGIN
+    SELECT RAISE(ABORT,
+        'Impossible de modifier une liste terminee ou archivee');
+END;
+
+-- Interdire la suppression d'un produit dans une liste non modifiable.
+CREATE TRIGGER IF NOT EXISTS proteger_suppression_produit_liste
+BEFORE DELETE ON CONTIENT
+FOR EACH ROW
+WHEN NOT EXISTS (
+    SELECT 1
+    FROM LISTE_COURSES
+    WHERE id_liste = OLD.id_liste
+      AND statut_liste = 'en_cours'
+)
+BEGIN
+    SELECT RAISE(ABORT,
+        'Impossible de modifier une liste terminee ou archivee');
+END;
